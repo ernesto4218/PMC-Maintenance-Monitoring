@@ -1,0 +1,16 @@
+{
+  "id": "/validator",
+  "name": "PMC Validator",
+  "short_name": "PMC Validator",
+  "start_url": "/validator",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fef2f2",
+  "theme_color": "#dc2626",
+  "icons": [
+    { "src": "/icons/company_logo192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/company_logo512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/company_logo512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

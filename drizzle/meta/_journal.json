@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1797649934480,
+      "tag": "0000_round_roughhouse",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1797650598750,
+      "tag": "0001_productive_infant_terrible",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797650752610,
+      "tag": "0002_graceful_quasimodo",
+      "breakpoints": true
+    }
+  ]
+}
