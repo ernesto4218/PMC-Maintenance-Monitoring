@@ -5,8 +5,9 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { db } from '#lib/server/db/index.ts';
-import { env } from 'process';
 import { building } from '$app/env';
+
+const env = process.env;
 
 const baseURL = env.ORIGIN ?? (building ? 'http://localhost:3000' : undefined);
 
