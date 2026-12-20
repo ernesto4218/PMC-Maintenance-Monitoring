@@ -5,6 +5,9 @@ services:
     environment:
       DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@db:3306/maintenance
       ORIGIN: https://maintenance.putingmanokcorp.com
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads
     depends_on:
       - db
 
@@ -19,3 +22,4 @@ services:
 
 volumes:
   mysqldata:
+  uploads:
