@@ -1,14 +1,26 @@
 // src/lib/server/auth.ts
-import { ORIGIN, BETTER_AUTH_SECRET } from '$app/env/private';
+
 import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { db } from '#lib/server/db/index.ts';
+import { env } from 'process';
+import { building } from '$app/env';
+
+const baseURL = env.ORIGIN ?? (building ? 'http://localhost:3000' : undefined);
+
+const secret =
+	env.BETTER_AUTH_SECRET ??
+	(building ? 'build-time-placeholder-secret-change-at-runtime' : undefined);
+
+if (!building && (!baseURL || !secret)) {
+	throw new Error('ORIGIN and BETTER_AUTH_SECRET must be set at runtime');
+}
 
 export const auth = betterAuth({
-	baseURL: ORIGIN,
-	secret: BETTER_AUTH_SECRET,
+	baseURL,
+	secret,
 	database: drizzleAdapter(db, { provider: 'mysql' }),
 	emailAndPassword: { enabled: true },
 	plugins: [
@@ -17,10 +29,10 @@ export const auth = betterAuth({
 	user: {
 		additionalFields: {
 			role: {
-				type: 'string', // or e.g. ['USER', 'ADMIN'] if using specific values
+				type: 'string',
 				required: false,
 				defaultValue: 'user',
-				input: false // prevents users from setting their own role on sign-up
+				input: false
 			}
 		}
 	}
