@@ -13,6 +13,8 @@ WORKDIR /app
 
 COPY --from=build /app/build ./build
 COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/drizzle ./drizzle
+COPY --from=build /app/migrate.js ./
 COPY package.json ./
 
 RUN mkdir -p /app/uploads
@@ -21,4 +23,4 @@ ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000
 
-CMD ["node", "build"]
+CMD ["sh", "-c", "node migrate.js && node build"]
