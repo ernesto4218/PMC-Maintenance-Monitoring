@@ -48,7 +48,7 @@
 </script>
 
 <svelte:head>
-	<title>Sign in | PMC Maintenance</title>
+	<title>Sign in | PMC Maintenance Monitoring System</title>
 </svelte:head>
 
 <div class="grid min-h-screen lg:grid-cols-2">
@@ -74,7 +74,7 @@
 			>
 				<img src="/company_logo.png" alt="logo" />
 			</div>
-			<span class="text-xl font-semibold tracking-tight">PMC Maintenance</span>
+			<span class="text-xl font-semibold tracking-tight">PMC Monitoring System</span>
 		</div>
 
 		<div class="relative space-y-8">
