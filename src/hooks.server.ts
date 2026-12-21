@@ -11,7 +11,7 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
 	event.locals.session = session?.session ?? null;
 	event.locals.user = session?.user ?? null;
 
-	console.log('session ', session);
+	// console.log('session ', session);
 	return svelteKitHandler({ event, resolve, auth, building });
 };
 

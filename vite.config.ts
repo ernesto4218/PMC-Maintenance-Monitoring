@@ -2,8 +2,39 @@ import tailwindcss from '@tailwindcss/vite';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
+import { execSync } from 'node:child_process';
+
+const git = (cmd: string) => {
+	try {
+		return execSync(`git ${cmd}`, { stdio: ['ignore', 'pipe', 'ignore'] })
+			.toString()
+			.trim();
+	} catch {
+		return '';
+	}
+};
+
+const MAJOR = 1;
+const MINOR = 0; // only change these for major/minor bumps
+
+// A shallow clone only has the latest commit, so the count would always be 1.
+const isShallow = git('rev-parse --is-shallow-repository') === 'true';
+const count = git('rev-list --count HEAD');
+
+// Fallback when history isn't available: 1.<month>.<day>, e.g. 1.12.13
+const now = new Date();
+const dateVersion = `${MAJOR}.${now.getUTCMonth() + 1}.${now.getUTCDate()}`;
+
+const version =
+	process.env.APP_VERSION || // optional manual override
+	(count && !isShallow ? `${MAJOR}.${MINOR}.${count}` : dateVersion);
+const commit = git('rev-parse --short HEAD') || 'dev';
 
 export default defineConfig({
+	define: {
+		__APP_VERSION__: JSON.stringify(version),
+		__APP_COMMIT__: JSON.stringify(commit)
+	},
 	plugins: [
 		tailwindcss(),
 		sveltekit({

@@ -1,3 +1,4 @@
+// src/lib/server/db/schema.ts
 import { mysqlTable, serial, int, text } from 'drizzle-orm/mysql-core';
 
 export const task = mysqlTable('task', {
