@@ -1,4 +1,3 @@
-// src/routes/(admin)/admin/requests/+page.server.ts
 import { fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 import { poultryConfig } from '#lib/server/poultry.ts';
@@ -13,19 +12,22 @@ function normalize(r: any) {
 
 function extractError(text: string): string | null {
 	if (!text) return null;
+
 	try {
 		const j = JSON.parse(text);
 		if (j && typeof j.error === 'string') return j.error;
 		if (j && typeof j.message === 'string') return j.message;
 	} catch {
-		// not JSON
+		// Not JSON
 	}
+
 	const trimmed = text.trim();
 	return trimmed ? trimmed.slice(0, 300) : null;
 }
 
 export const load: PageServerLoad = async ({ fetch }) => {
 	let cfg;
+
 	try {
 		cfg = poultryConfig();
 	} catch (err) {
@@ -34,18 +36,24 @@ export const load: PageServerLoad = async ({ fetch }) => {
 	}
 
 	const [reportsRes, farmsRes] = await Promise.all([
-		fetch(`${cfg.base}/api/maintenance/failed-reports`, { headers: cfg.headers }),
-		fetch(`${cfg.base}/api/maintenance/farms`, { headers: cfg.headers })
+		fetch(`${cfg.base}/api/maintenance/failed-reports`, {
+			headers: cfg.headers
+		}),
+		fetch(`${cfg.base}/api/maintenance/farms`, {
+			headers: cfg.headers
+		})
 	]);
 
 	if (!reportsRes.ok) {
 		const text = await reportsRes.text().catch(() => '');
+
 		console.error('[admin/requests load] poultry GET failed-reports →', {
 			status: reportsRes.status,
 			body: text.slice(0, 500),
 			keyPresent: !!cfg.headers['x-api-key'],
 			keyLen: cfg.headers['x-api-key']?.length ?? 0
 		});
+
 		return { reports: [], farms: [] };
 	}
 
@@ -61,14 +69,18 @@ export const load: PageServerLoad = async ({ fetch }) => {
 export const actions: Actions = {
 	addFailedReport: async ({ request, fetch }) => {
 		let cfg;
+
 		try {
 			cfg = poultryConfig();
 		} catch (err) {
 			console.error('[addFailedReport] config error:', err);
-			return fail(500, { error: 'Server is not configured correctly.' });
+			return fail(500, {
+				error: 'Server is not configured correctly.'
+			});
 		}
 
 		const fd = await request.formData();
+
 		const res = await fetch(`${cfg.base}/api/maintenance/failed-reports`, {
 			method: 'POST',
 			headers: cfg.headers,
@@ -77,10 +89,12 @@ export const actions: Actions = {
 
 		if (!res.ok) {
 			const text = await res.text().catch(() => '');
+
 			console.error('[addFailedReport] poultry error', {
 				status: res.status,
 				body: text.slice(0, 500)
 			});
+
 			return fail(res.status === 401 ? 502 : res.status, {
 				error: extractError(text) ?? 'Could not add the report.'
 			});
@@ -91,48 +105,59 @@ export const actions: Actions = {
 
 	updateRemarks: async ({ request, fetch, locals }) => {
 		let cfg;
+
 		try {
 			cfg = poultryConfig();
 		} catch (err) {
 			console.error('[updateRemarks] config error:', err);
-			return fail(500, { error: 'Server is not configured correctly.' });
+			return fail(500, {
+				error: 'Server is not configured correctly.'
+			});
 		}
 
 		const fd = await request.formData();
+
 		const id = String(fd.get('id') ?? '');
 		const corrected = String(fd.get('corrected') ?? '');
 		const remarks = String(fd.get('remarks') ?? '');
 
-		if (!id) return fail(400, { error: 'Missing report id.' });
+		if (!id) {
+			return fail(400, { error: 'Missing report id.' });
+		}
+
 		if (!['no', 'partial', 'yes'].includes(corrected)) {
 			return fail(400, { error: 'Invalid status.' });
 		}
 
-		const patch = new FormData();
-		patch.set('corrected', corrected);
-		patch.set('remarks', remarks);
-
 		const user = locals.user;
-		if (user) {
-			patch.set('changedById', user.id ?? '');
-			patch.set('changedByName', user.name ?? user.email ?? '');
-		}
+
+		const patch = {
+			corrected,
+			remarks,
+			changedById: user?.id ?? null,
+			changedByName: user?.name ?? user?.email ?? 'Maintenance user'
+		};
 
 		const res = await fetch(
 			`${cfg.base}/api/maintenance/failed-reports/${encodeURIComponent(id)}`,
 			{
 				method: 'PATCH',
-				headers: cfg.headers,
-				body: patch
+				headers: {
+					...cfg.headers,
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify(patch)
 			}
 		);
 
 		if (!res.ok) {
 			const text = await res.text().catch(() => '');
+
 			console.error('[updateRemarks] poultry error', {
 				status: res.status,
 				body: text.slice(0, 500)
 			});
+
 			return fail(res.status === 401 ? 502 : res.status, {
 				error: extractError(text) ?? 'Could not update the report.'
 			});
@@ -143,16 +168,22 @@ export const actions: Actions = {
 
 	deleteFailedReport: async ({ request, fetch }) => {
 		let cfg;
+
 		try {
 			cfg = poultryConfig();
 		} catch (err) {
 			console.error('[deleteFailedReport] config error:', err);
-			return fail(500, { error: 'Server is not configured correctly.' });
+			return fail(500, {
+				error: 'Server is not configured correctly.'
+			});
 		}
 
 		const fd = await request.formData();
 		const id = String(fd.get('id') ?? '');
-		if (!id) return fail(400, { error: 'Missing report id.' });
+
+		if (!id) {
+			return fail(400, { error: 'Missing report id.' });
+		}
 
 		const res = await fetch(
 			`${cfg.base}/api/maintenance/failed-reports/${encodeURIComponent(id)}`,
@@ -164,10 +195,12 @@ export const actions: Actions = {
 
 		if (!res.ok) {
 			const text = await res.text().catch(() => '');
+
 			console.error('[deleteFailedReport] poultry error', {
 				status: res.status,
 				body: text.slice(0, 500)
 			});
+
 			return fail(res.status === 401 ? 502 : res.status, {
 				error: extractError(text) ?? 'Could not delete the report.'
 			});
