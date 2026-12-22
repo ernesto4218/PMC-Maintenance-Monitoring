@@ -1,44 +1,56 @@
 // src/routes/(admin)/admin/requests/+page.server.ts
 import { fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
-import { POULTRY_API_KEY, POULTRY_URL } from '$app/env/private';
-
-const BASE = POULTRY_URL.replace(/\/+$/, '');
-const HEADERS = {
-	'x-api-key': POULTRY_API_KEY,
-	Accept: 'application/json'
-} as const;
+import { poultryConfig } from '#lib/server/poultry.ts';
 
 function normalize(r: any) {
 	return {
 		...r,
-		// these now point at maintenance's own /api/photos/:id proxy
 		beforePhotoUrl: r.beforePhotoId ? `/api/photos/${r.beforePhotoId}` : null,
 		afterPhotoUrl: r.afterPhotoId ? `/api/photos/${r.afterPhotoId}` : null
 	};
 }
 
+function extractError(text: string): string | null {
+	if (!text) return null;
+	try {
+		const j = JSON.parse(text);
+		if (j && typeof j.error === 'string') return j.error;
+		if (j && typeof j.message === 'string') return j.message;
+	} catch {
+		// not JSON
+	}
+	const trimmed = text.trim();
+	return trimmed ? trimmed.slice(0, 300) : null;
+}
+
 export const load: PageServerLoad = async ({ fetch }) => {
-	if (!POULTRY_API_KEY) {
-		console.error('POULTRY_API_KEY is not set — check .env and restart dev');
+	let cfg;
+	try {
+		cfg = poultryConfig();
+	} catch (err) {
+		console.error('[admin/requests load] config error:', err);
 		return { reports: [], farms: [] };
 	}
 
 	const [reportsRes, farmsRes] = await Promise.all([
-		fetch(`${BASE}/api/maintenance/failed-reports`, { headers: HEADERS }),
-		fetch(`${BASE}/api/maintenance/farms`, { headers: HEADERS })
+		fetch(`${cfg.base}/api/maintenance/failed-reports`, { headers: cfg.headers }),
+		fetch(`${cfg.base}/api/maintenance/farms`, { headers: cfg.headers })
 	]);
 
 	if (!reportsRes.ok) {
-		console.error('Poultry /api/maintenance/failed-reports →', reportsRes.status);
+		const text = await reportsRes.text().catch(() => '');
+		console.error('[admin/requests load] poultry GET failed-reports →', {
+			status: reportsRes.status,
+			body: text.slice(0, 500),
+			keyPresent: !!cfg.headers['x-api-key'],
+			keyLen: cfg.headers['x-api-key']?.length ?? 0
+		});
 		return { reports: [], farms: [] };
 	}
 
-	const reportsJson = await reportsRes.json();
-	const farmsJson = farmsRes.ok ? await farmsRes.json() : { farms: [] };
-
-	console.log('reportsJson ', reportsJson);
-	console.log('farmsJson ', farmsJson);
+	const reportsJson = await reportsRes.json().catch(() => ({}));
+	const farmsJson = farmsRes.ok ? await farmsRes.json().catch(() => ({})) : { farms: [] };
 
 	return {
 		reports: (reportsJson.reports ?? []).map(normalize),
@@ -48,18 +60,29 @@ export const load: PageServerLoad = async ({ fetch }) => {
 
 export const actions: Actions = {
 	addFailedReport: async ({ request, fetch }) => {
-		const fd = await request.formData();
+		let cfg;
+		try {
+			cfg = poultryConfig();
+		} catch (err) {
+			console.error('[addFailedReport] config error:', err);
+			return fail(500, { error: 'Server is not configured correctly.' });
+		}
 
-		const res = await fetch(`${BASE}/api/maintenance/failed-reports`, {
+		const fd = await request.formData();
+		const res = await fetch(`${cfg.base}/api/maintenance/failed-reports`, {
 			method: 'POST',
-			headers: { 'x-api-key': POULTRY_API_KEY },
+			headers: cfg.headers,
 			body: fd
 		});
 
 		if (!res.ok) {
-			const body = await res.json().catch(() => ({}));
+			const text = await res.text().catch(() => '');
+			console.error('[addFailedReport] poultry error', {
+				status: res.status,
+				body: text.slice(0, 500)
+			});
 			return fail(res.status === 401 ? 502 : res.status, {
-				error: body.error ?? 'Could not add the report.'
+				error: extractError(text) ?? 'Could not add the report.'
 			});
 		}
 
@@ -67,6 +90,14 @@ export const actions: Actions = {
 	},
 
 	updateRemarks: async ({ request, fetch, locals }) => {
+		let cfg;
+		try {
+			cfg = poultryConfig();
+		} catch (err) {
+			console.error('[updateRemarks] config error:', err);
+			return fail(500, { error: 'Server is not configured correctly.' });
+		}
+
 		const fd = await request.formData();
 		const id = String(fd.get('id') ?? '');
 		const corrected = String(fd.get('corrected') ?? '');
@@ -81,23 +112,29 @@ export const actions: Actions = {
 		patch.set('corrected', corrected);
 		patch.set('remarks', remarks);
 
-		// If poultry records who changed it, include the maintenance user:
 		const user = locals.user;
 		if (user) {
 			patch.set('changedById', user.id ?? '');
 			patch.set('changedByName', user.name ?? user.email ?? '');
 		}
 
-		const res = await fetch(`${BASE}/api/maintenance/failed-reports/${encodeURIComponent(id)}`, {
-			method: 'PATCH',
-			headers: { 'x-api-key': POULTRY_API_KEY },
-			body: patch
-		});
+		const res = await fetch(
+			`${cfg.base}/api/maintenance/failed-reports/${encodeURIComponent(id)}`,
+			{
+				method: 'PATCH',
+				headers: cfg.headers,
+				body: patch
+			}
+		);
 
 		if (!res.ok) {
-			const body = await res.json().catch(() => ({}));
+			const text = await res.text().catch(() => '');
+			console.error('[updateRemarks] poultry error', {
+				status: res.status,
+				body: text.slice(0, 500)
+			});
 			return fail(res.status === 401 ? 502 : res.status, {
-				error: body.error ?? 'Could not update the report.'
+				error: extractError(text) ?? 'Could not update the report.'
 			});
 		}
 
@@ -105,20 +142,34 @@ export const actions: Actions = {
 	},
 
 	deleteFailedReport: async ({ request, fetch }) => {
+		let cfg;
+		try {
+			cfg = poultryConfig();
+		} catch (err) {
+			console.error('[deleteFailedReport] config error:', err);
+			return fail(500, { error: 'Server is not configured correctly.' });
+		}
+
 		const fd = await request.formData();
 		const id = String(fd.get('id') ?? '');
-
 		if (!id) return fail(400, { error: 'Missing report id.' });
 
-		const res = await fetch(`${BASE}/api/maintenance/failed-reports/${encodeURIComponent(id)}`, {
-			method: 'DELETE',
-			headers: { 'x-api-key': POULTRY_API_KEY }
-		});
+		const res = await fetch(
+			`${cfg.base}/api/maintenance/failed-reports/${encodeURIComponent(id)}`,
+			{
+				method: 'DELETE',
+				headers: cfg.headers
+			}
+		);
 
 		if (!res.ok) {
-			const body = await res.json().catch(() => ({}));
+			const text = await res.text().catch(() => '');
+			console.error('[deleteFailedReport] poultry error', {
+				status: res.status,
+				body: text.slice(0, 500)
+			});
 			return fail(res.status === 401 ? 502 : res.status, {
-				error: body.error ?? 'Could not delete the report.'
+				error: extractError(text) ?? 'Could not delete the report.'
 			});
 		}
 
