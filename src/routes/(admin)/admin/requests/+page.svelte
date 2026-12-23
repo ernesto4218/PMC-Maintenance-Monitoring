@@ -163,7 +163,7 @@
 		bind:searchQuery
 	/>
 
-	<div>
+	<div class="mt-2">
 		{#if reports.length === 0}
 			<div class="rounded-xl border border-stone-200 bg-white px-6 py-16 text-center">
 				<div

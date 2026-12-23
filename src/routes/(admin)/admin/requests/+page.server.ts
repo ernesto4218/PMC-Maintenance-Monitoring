@@ -1,11 +1,14 @@
-// src/routes/(admin)/admin/requests/+page.server.ts
+// src/routes/(admin)/admin/requests/+page.server.ts (maintenance)
 import { fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 import { poultryConfig } from '#lib/server/poultry.ts';
 
+const CATEGORY = 'infrastructure';
+
 function normalize(r: any) {
 	return {
 		...r,
+		fullName: [r.firstName, r.middleName, r.lastName].filter(Boolean).join(' ') || null,
 		beforePhotoUrl: r.beforePhotoId ? `/api/photos/${r.beforePhotoId}` : null,
 		afterPhotoUrl: r.afterPhotoId ? `/api/photos/${r.afterPhotoId}` : null
 	};
@@ -81,6 +84,7 @@ export const actions: Actions = {
 		}
 
 		const fd = await request.formData();
+		fd.set('category', CATEGORY);
 
 		const res = await fetch(`${cfg.base}/api/maintenance/failed-reports`, {
 			method: 'POST',
