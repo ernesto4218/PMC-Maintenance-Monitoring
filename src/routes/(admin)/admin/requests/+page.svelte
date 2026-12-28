@@ -153,7 +153,7 @@
 	});
 </script>
 
-<main class="mx-auto w-full max-w-6xl bg-stone-50">
+<main class="w-full bg-stone-50">
 	<FailedReportsHeader
 		{reports}
 		{farms}

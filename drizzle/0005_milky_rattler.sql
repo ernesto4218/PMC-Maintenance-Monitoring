@@ -1,0 +1,1 @@
+ALTER TABLE `farm_tasks` ADD CONSTRAINT `farm_tasks_jo_no_unique` UNIQUE(`jo_no`);

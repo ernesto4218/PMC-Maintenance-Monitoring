@@ -4,21 +4,11 @@
 		ArrowDown,
 		ArrowUp,
 		ArrowUpDown,
-		Calendar,
-		Camera,
 		ChevronLeft,
 		ChevronRight,
-		ClipboardCheck,
 		Eye,
-		FileText,
 		History,
-		Inbox,
-		MapPin,
-		MessageSquareText,
-		Pencil,
-		Tag,
-		User,
-		Warehouse
+		Pencil
 	} from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -70,8 +60,6 @@
 	} = $props();
 
 	const pageSize = $derived(Number(pageSizeRaw) || 10);
-	const th = 'h-9 text-xs font-medium text-gray-500';
-	const td = 'px-3 py-1.5 align-top whitespace-normal';
 
 	const actions = $derived([
 		{ label: 'View remarks history', icon: History, run: onOpenHistory },
@@ -80,9 +68,9 @@
 	]);
 </script>
 
-{#snippet head(label: string, Icon: typeof Tag, key?: SortKey)}
+{#snippet head(label: string, key?: SortKey)}
 	<Table.Head
-		class={th}
+		class="h-8"
 		aria-sort={key && sortKey === key
 			? sortDir === 'asc'
 				? 'ascending'
@@ -95,7 +83,6 @@
 				onclick={() => onToggleSort(key)}
 				class="inline-flex items-center gap-1 hover:text-red-600"
 			>
-				<Icon size={13} />
 				{label}
 				{#if sortKey !== key}
 					<ArrowUpDown size={12} class="opacity-40" />
@@ -106,171 +93,161 @@
 				{/if}
 			</button>
 		{:else}
-			<span class="inline-flex items-center gap-1"><Icon size={13} />{label}</span>
+			{label}
 		{/if}
 	</Table.Head>
 {/snippet}
 
-<div class="border-y border-gray-200 bg-white">
-	<Table.Root class="min-w-[1600px]">
-		<Table.Header>
-			<Table.Row class="hover:bg-transparent">
-				{@render head('Category', Tag, 'category')}
-				{@render head('Description', FileText)}
-				{@render head('Farm', Warehouse)}
-				{@render head('Date', Calendar, 'date')}
-				{@render head('Audit', ClipboardCheck, 'auditDate')}
-				{@render head('Remarks', MessageSquareText)}
-				{@render head('Photos', Camera)}
-				<Table.Head class="w-24"><span class="sr-only">Actions</span></Table.Head>
-			</Table.Row>
-		</Table.Header>
+<div class="space-y-2 p-4">
+	{#if paginated.length === 0}
+		<div class="rounded-md border bg-card py-10 text-center">
+			<p class="text-sm font-medium">No reports found</p>
+			{#if hasFilters}
+				<button
+					type="button"
+					onclick={onClearFilters}
+					class="text-xs font-medium text-red-600 hover:underline"
+				>
+					Clear filters
+				</button>
+			{/if}
+		</div>
+	{:else}
+		<div class="overflow-x-auto rounded-md border bg-card">
+			<Table.Root class="min-w-max text-xs">
+				<Table.Header>
+					<Table.Row class="bg-muted/50">
+						{@render head('Date', 'date')}
+						{@render head('Category', 'category')}
+						{@render head('Farm')}
+						{@render head('Description')}
+						{@render head('Remarks')}
+						{@render head('Audit date', 'auditDate')}
+						{@render head('Photos')}
+						{@render head('Status')}
+						<Table.Head class="h-8 w-24"><span class="sr-only">Actions</span></Table.Head>
+					</Table.Row>
+				</Table.Header>
 
-		<Table.Body>
-			{#each paginated as report (report.id)}
-				{@const age = ageInfo(report.date)}
-				<Table.Row class="cursor-pointer hover:bg-red-50/40" onclick={() => onOpenDetail(report)}>
-					<Table.Cell class="{td} min-w-64">
-						<span class="mr-1.5 font-medium text-gray-900">
-							{report.category || 'Uncategorized'}
-						</span>
-						<span
-							class="inline-block rounded px-1.5 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset {correctedClass(
-								report.corrected
-							)}"
-						>
-							{correctedLabel(report.corrected)}
-						</span>
-					</Table.Cell>
-					<Table.Cell class="{td} min-w-96 text-xs break-words text-gray-700">
-						{report.description || '—'}
-					</Table.Cell>
-					<Table.Cell class="{td} min-w-80">
-						<div class="text-gray-900">{farmLabel(farmById, report.farmId)}</div>
-						<div class="flex items-start gap-1 text-xs text-gray-500">
-							<MapPin size={12} class="mt-0.5 shrink-0" />
-							{farmAddress(farmById, report.farmId) || '—'}
-						</div>
-						{#if report.personnel}
-							<div class="flex items-start gap-1 text-xs text-gray-500">
-								<User size={12} class="mt-0.5 shrink-0" />
-								{report.personnel}
-							</div>
-						{/if}
-					</Table.Cell>
-					<Table.Cell class="{td} flex flex-row items-center gap-2">
-						<span class="mr-1.5 whitespace-nowrap text-gray-700">{formatDate(report.date)}</span>
-						<span
-							class="inline-block rounded px-1.5 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset {age.cls}"
-						>
-							{age.label}
-						</span>
-					</Table.Cell>
-					<Table.Cell class="{td} whitespace-nowrap text-gray-700">
-						{formatDate(report.auditDate)}
-					</Table.Cell>
-					<Table.Cell class="{td} min-w-80 text-xs break-words text-gray-700">
-						{report.remarks?.trim() || '—'}
-					</Table.Cell>
-					<Table.Cell class={td}>
-						<div class="flex gap-1">
-							{#each [['Before', report.beforePhotoUrl], ['After', report.afterPhotoUrl]] as [label, url] (label)}
-								{#if url}
-									<figure>
-										<img
-											src={url}
-											alt={label}
-											loading="lazy"
-											class="size-8 rounded object-cover"
-											title={label}
-										/>
-									</figure>
-								{/if}
-							{/each}
-							{#if !report.beforePhotoUrl && !report.afterPhotoUrl}
-								<span class="text-gray-400">—</span>
-							{/if}
-						</div>
-					</Table.Cell>
-					<Table.Cell class={td}>
-						<div class="flex justify-end">
-							{#each actions as a (a.label)}
-								<Button
+				<Table.Body>
+					{#each paginated as report (report.id)}
+						{@const age = ageInfo(report.date)}
+						<Table.Row class="cursor-pointer even:bg-muted/30" onclick={() => onOpenDetail(report)}>
+							<Table.Cell class="py-1.5 whitespace-nowrap">
+								<p>{formatDate(report.date)}</p>
+								<span class="rounded px-1 text-[11px] font-medium ring-1 ring-inset {age.cls}">
+									{age.label}
+								</span>
+							</Table.Cell>
+							<Table.Cell class="py-1.5 whitespace-nowrap">
+								<!-- A real button, so keyboard users can open the report too -->
+								<button
 									type="button"
-									variant="ghost"
-									size="icon"
-									class="size-7 text-gray-500 hover:bg-red-50 hover:text-red-600"
-									aria-label={a.label}
-									title={a.label}
-									onclick={(e: MouseEvent) => {
+									class="cursor-pointer font-medium hover:underline"
+									onclick={(e) => {
 										e.stopPropagation();
-										a.run(report);
+										onOpenDetail(report);
 									}}
 								>
-									<a.icon class="size-4" />
-								</Button>
-							{/each}
-						</div>
-					</Table.Cell>
-				</Table.Row>
-			{:else}
-				<Table.Row class="hover:bg-transparent">
-					<Table.Cell colspan={8} class="py-10 text-center text-sm text-gray-500">
-						<Inbox size={24} class="mx-auto mb-2 text-red-600" />
-						No matching reports.
-						{#if hasFilters}
-							<button
-								type="button"
-								onclick={onClearFilters}
-								class="font-medium text-red-600 hover:underline"
-							>
-								Clear filters
-							</button>
-						{/if}
-					</Table.Cell>
-				</Table.Row>
-			{/each}
-		</Table.Body>
-	</Table.Root>
+									{report.category || 'Uncategorized'}
+								</button>
+							</Table.Cell>
+							<Table.Cell class="py-1.5">
+								<div class="w-52 whitespace-normal">
+									<p class="font-semibold text-red-600">{farmLabel(farmById, report.farmId)}</p>
+									{#if farmAddress(farmById, report.farmId)}
+										<p class="text-muted-foreground">{farmAddress(farmById, report.farmId)}</p>
+									{/if}
+									{#if report.personnel}
+										<p class="text-muted-foreground">{report.personnel}</p>
+									{/if}
+								</div>
+							</Table.Cell>
+							<Table.Cell class="py-1.5">
+								<p class="w-72 break-words whitespace-pre-wrap">{report.description || '—'}</p>
+							</Table.Cell>
+							<Table.Cell class="py-1.5">
+								<p class="w-56 break-words whitespace-pre-wrap">
+									{report.remarks?.trim() || '—'}
+								</p>
+							</Table.Cell>
+							<Table.Cell class="py-1.5 whitespace-nowrap">
+								{formatDate(report.auditDate)}
+							</Table.Cell>
+							<Table.Cell class="py-1.5">
+								<div class="flex gap-1">
+									{#each [['Before', report.beforePhotoUrl], ['After', report.afterPhotoUrl]] as [label, url] (label)}
+										{#if url}
+											<img
+												src={url}
+												alt={label}
+												title={label}
+												loading="lazy"
+												class="size-8 rounded object-cover"
+											/>
+										{/if}
+									{/each}
+									{#if !report.beforePhotoUrl && !report.afterPhotoUrl}—{/if}
+								</div>
+							</Table.Cell>
+							<Table.Cell class="py-1.5 whitespace-nowrap">
+								<span
+									class="rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset {correctedClass(
+										report.corrected
+									)}"
+								>
+									{correctedLabel(report.corrected)}
+								</span>
+							</Table.Cell>
+							<Table.Cell class="py-1.5">
+								<div class="flex justify-end">
+									{#each actions as a (a.label)}
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											class="size-7 rounded-md"
+											aria-label={a.label}
+											title={a.label}
+											onclick={(e: MouseEvent) => {
+												e.stopPropagation();
+												a.run(report);
+											}}
+										>
+											<a.icon class="size-3.5" />
+										</Button>
+									{/each}
+								</div>
+							</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		</div>
+	{/if}
 
 	{#if sortedLength > 0}
-		<div
-			class="flex flex-col gap-3 border-t border-gray-100 bg-stone-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-		>
-			<div class="flex flex-wrap items-center gap-4 text-xs text-gray-500">
-				<span>
-					Showing
-					<span class="font-semibold text-gray-700">
-						{sortedLength === 0 ? 0 : (displayPage - 1) * pageSize + 1}
-					</span>
-					–
-					<span class="font-semibold text-gray-700">
-						{Math.min(displayPage * pageSize, sortedLength)}
-					</span>
-					of
-					<span class="font-semibold text-gray-700">{sortedLength}</span>
-					{sortedLength === 1 ? 'report' : 'reports'}
-					{#if sortedLength !== reportsLength}
-						<span class="text-gray-400">(filtered from {reportsLength})</span>
-					{/if}
-				</span>
-
-				<div class="flex items-center gap-2">
-					<span class="text-gray-400">Rows per page</span>
-					<Select.Root type="single" bind:value={pageSizeRaw}>
-						<Select.Trigger
-							class="h-8 w-[72px] rounded-md border-gray-300 text-xs"
-							aria-label="Rows per page"
-						>
-							{pageSizeRaw}
-						</Select.Trigger>
-						<Select.Content>
-							<Select.Item value="10">10</Select.Item>
-							<Select.Item value="15">15</Select.Item>
-							<Select.Item value="20">20</Select.Item>
-						</Select.Content>
-					</Select.Root>
-				</div>
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+				<span>Rows per page</span>
+				<Select.Root type="single" bind:value={pageSizeRaw}>
+					<Select.Trigger size="sm" class="w-20 rounded-md text-xs" aria-label="Rows per page">
+						{pageSizeRaw}
+					</Select.Trigger>
+					<Select.Content class="rounded-md">
+						<Select.Item value="10">10</Select.Item>
+						<Select.Item value="15">15</Select.Item>
+						<Select.Item value="20">20</Select.Item>
+					</Select.Content>
+				</Select.Root>
+				<p aria-live="polite">
+					Showing {(displayPage - 1) * pageSize + 1}–{Math.min(
+						displayPage * pageSize,
+						sortedLength
+					)}
+					of {sortedLength}
+					{#if sortedLength !== reportsLength}(filtered from {reportsLength}){/if}
+				</p>
 			</div>
 
 			<div class="flex items-center gap-2">
@@ -278,26 +255,24 @@
 					type="button"
 					variant="outline"
 					size="icon"
-					class="h-8 w-8 rounded-md border-gray-300"
+					class="size-8 rounded-md"
 					disabled={displayPage <= 1}
 					onclick={() => onGoToPage(displayPage - 1)}
 					aria-label="Previous page"
 				>
-					<ChevronLeft class="h-4 w-4" />
+					<ChevronLeft class="size-4" />
 				</Button>
-				<span class="min-w-[80px] text-center text-xs font-medium text-gray-700">
-					Page {displayPage} of {totalPages}
-				</span>
+				<span class="text-xs font-medium">Page {displayPage} of {totalPages}</span>
 				<Button
 					type="button"
 					variant="outline"
 					size="icon"
-					class="h-8 w-8 rounded-md border-gray-300"
+					class="size-8 rounded-md"
 					disabled={displayPage >= totalPages}
 					onclick={() => onGoToPage(displayPage + 1)}
 					aria-label="Next page"
 				>
-					<ChevronRight class="h-4 w-4" />
+					<ChevronRight class="size-4" />
 				</Button>
 			</div>
 		</div>

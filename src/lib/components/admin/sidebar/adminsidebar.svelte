@@ -28,7 +28,8 @@
 		Package,
 		ShoppingCart,
 		Truck,
-		Newspaper
+		Newspaper,
+		FileWarning
 	} from '@lucide/svelte';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
@@ -71,8 +72,8 @@
 		{
 			label: 'Maintenance',
 			items: [
-				{ title: 'Requests', url: '/admin/requests', icon: Inbox },
-				{ title: 'Work orders', url: '/admin/work-orders', icon: ClipboardList },
+				{ title: 'Failed Requests', url: '/admin/requests', icon: FileWarning },
+				{ title: 'Farm Job orders', url: '/admin/job-orders', icon: ClipboardList },
 				{
 					title: 'Preventive',
 					url: '/admin/preventive',
