@@ -134,26 +134,26 @@ export async function getRemarkHistory(taskIds: string[]): Promise<FarmTaskRemar
 }
 
 // Changes only the status, dates, MNL JO# and remarks, and keeps each remark in the history
+// Changes only the status, dates, MNL JO# and remarks, and keeps each remark in the history
 export async function addFollowUp(
 	taskId: string,
 	data: {
 		status: string;
 		startTime: string | null;
 		endTime: string | null;
+		actlstartTime: string | null;
+		actlendTime: string | null;
 		mnlJoNo: string | null;
 		message: string;
 		authorName: string;
 	}
 ): Promise<void> {
-	const { status, startTime, endTime, mnlJoNo, message, authorName } = data;
+	const { message, authorName, ...fields } = data;
 	await db.transaction(async (tx) => {
 		await tx
 			.update(farmTasks)
 			.set({
-				status,
-				startTime,
-				endTime,
-				mnlJoNo,
+				...fields,
 				...(message && { remarks: message }),
 				updatedAt: new Date()
 			})

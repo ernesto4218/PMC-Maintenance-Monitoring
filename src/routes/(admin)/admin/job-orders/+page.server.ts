@@ -65,7 +65,9 @@ function toNewFarmTask(data: ReturnType<typeof jobOrderSchema.parse>): NewFarmTa
 		startTime: data.startTime || null,
 		endTime: data.endTime || null,
 		status: data.status,
-		notes: data.notes || null
+		notes: data.notes || null,
+		actlstartTime: data.actlstartTime || null,
+		actlendTime: data.actlendTime || null
 	};
 }
 
@@ -148,12 +150,19 @@ export const actions: Actions = {
 		}
 		if (message.length > 2000) return fail(400, { message: 'Remarks are too long' });
 
-		const dates = jobOrderSchema.pick({ startTime: true, endTime: true }).safeParse(raw);
+		const dates = jobOrderSchema
+			.pick({ startTime: true, endTime: true, actlstartTime: true, actlendTime: true })
+			.safeParse(raw);
 		if (!dates.success) return fail(400, { message: 'Use a valid date' });
 		const startTime = dates.data.startTime || null;
 		const endTime = dates.data.endTime || null;
+		const actlstartTime = dates.data.actlstartTime || null;
+		const actlendTime = dates.data.actlendTime || null;
 		if (startTime && endTime && endTime < startTime) {
 			return fail(400, { message: 'End date cannot be before the start date' });
+		}
+		if (actlstartTime && actlendTime && actlendTime < actlstartTime) {
+			return fail(400, { message: 'Actual end date cannot be before the actual start date' });
 		}
 
 		const mnl = jobOrderSchema.pick({ mnlJoNo: true }).safeParse(raw);
@@ -166,6 +175,8 @@ export const actions: Actions = {
 				status,
 				startTime,
 				endTime,
+				actlstartTime,
+				actlendTime,
 				mnlJoNo,
 				message,
 				authorName: locals.user?.name ?? 'Admin'

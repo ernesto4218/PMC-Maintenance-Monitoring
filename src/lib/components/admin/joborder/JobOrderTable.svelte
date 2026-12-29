@@ -107,6 +107,8 @@
 	let newStart = $state('');
 	let newEnd = $state('');
 	let newMnl = $state('');
+	let newActualStart = $state('');
+	let newActualEnd = $state('');
 
 	const changed = $derived(
 		!!viewing &&
@@ -114,6 +116,8 @@
 				newStatus !== viewing.status ||
 				newStart !== (viewing.startTime ?? '') ||
 				newEnd !== (viewing.endTime ?? '') ||
+				newActualStart !== (viewing.actlstartTime ?? '') ||
+				newActualEnd !== (viewing.actlendTime ?? '') ||
 				newMnl !== (viewing.mnlJoNo ?? ''))
 	);
 
@@ -124,6 +128,8 @@
 		newStatus = task?.status ?? 'Pending';
 		newStart = task?.startTime ?? '';
 		newEnd = task?.endTime ?? '';
+		newActualStart = task?.actlstartTime ?? '';
+		newActualEnd = task?.actlendTime ?? '';
 		newMnl = task?.mnlJoNo ?? '';
 	}
 
@@ -445,6 +451,25 @@
 							<div class="grid gap-1">
 								<label for="view-end" class="text-xs font-medium">End date</label>
 								<DatePicker id="view-end" name="endTime" bind:value={newEnd} clearable />
+							</div>
+
+							<div class="grid gap-1">
+								<label for="view-actual-start" class="text-xs font-medium">Actual start date</label>
+								<DatePicker
+									id="view-actual-start"
+									name="actlstartTime"
+									bind:value={newActualStart}
+									clearable
+								/>
+							</div>
+							<div class="grid gap-1">
+								<label for="view-actual-end" class="text-xs font-medium">Actual end date</label>
+								<DatePicker
+									id="view-actual-end"
+									name="actlendTime"
+									bind:value={newActualEnd}
+									clearable
+								/>
 							</div>
 						</div>
 

@@ -29,6 +29,8 @@
 	let endTime = $state('');
 	let status = $state('Pending');
 	let notes = $state('');
+	let actlstartTime = $state('');
+	let actlendTime = $state('');
 
 	// Reset the fields every time the dialog opens
 	$effect(() => {
@@ -44,6 +46,8 @@
 			endTime = jobOrder?.endTime ?? '';
 			status = jobOrder?.status ?? 'Pending';
 			notes = jobOrder?.notes ?? '';
+			actlstartTime = jobOrder?.actlstartTime ?? '';
+			actlendTime = jobOrder?.actlendTime ?? '';
 		});
 	});
 
@@ -145,6 +149,24 @@
 					<Label for="jo-end">End date</Label>
 					<DatePicker id="jo-end" name="endTime" bind:value={endTime} clearable />
 					{#if errors.endTime}<p class="text-xs text-red-600">{errors.endTime[0]}</p>{/if}
+				</div>
+
+				<div class="grid gap-1">
+					<Label for="jo-actual-start">Actual start date</Label>
+					<DatePicker
+						id="jo-actual-start"
+						name="actlstartTime"
+						bind:value={actlstartTime}
+						clearable
+					/>
+					{#if errors.actlstartTime}<p class="text-xs text-red-600">
+							{errors.actlstartTime[0]}
+						</p>{/if}
+				</div>
+				<div class="grid gap-1">
+					<Label for="jo-actual-end">Actual end date</Label>
+					<DatePicker id="jo-actual-end" name="actlendTime" bind:value={actlendTime} clearable />
+					{#if errors.actlendTime}<p class="text-xs text-red-600">{errors.actlendTime[0]}</p>{/if}
 				</div>
 			</div>
 
