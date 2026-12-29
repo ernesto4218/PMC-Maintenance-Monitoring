@@ -1,0 +1,68 @@
+services:
+  maintenance-prod-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: always
+
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+
+      POULTRY_API_KEY: ${POULTRY_API_KEY}
+      POULTRY_URL: ${POULTRY_URL}
+
+      ORIGIN: ${ORIGIN}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+
+      UPLOAD_DIR: /app/uploads
+
+    volumes:
+      - maintenance_prod_uploads:/app/uploads
+
+    depends_on:
+      maintenance-prod-db:
+        condition: service_healthy
+
+    networks:
+      - default
+      - dokploy-network
+
+  maintenance-prod-db:
+    image: mysql:8
+    restart: always
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: maintenance_prod
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+
+    volumes:
+      - maintenance_prod_data:/var/lib/mysql
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'mysqladmin ping -h localhost -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+    networks:
+      default: {}
+      dokploy-network:
+        aliases:
+          - maintenance-prod-db
+
+networks:
+  dokploy-network:
+    external: true
+
+volumes:
+  maintenance_prod_data:
+    name: maintenance_prod_data
+
+  maintenance_prod_uploads:
+    name: maintenance_prod_uploads
