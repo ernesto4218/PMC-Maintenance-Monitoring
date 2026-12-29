@@ -1,5 +1,5 @@
 services:
-  app:
+  maintenance-app:
     build:
       context: .
     restart: always
