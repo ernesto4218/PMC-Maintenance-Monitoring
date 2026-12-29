@@ -2,6 +2,7 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { jobOrderSchema } from '#lib/server/db/joborder.validation.ts';
+import { readFilters } from '#lib/constants/joborder-filters.ts';
 import {
 	createJobOrder,
 	updateJobOrder,
@@ -10,32 +11,20 @@ import {
 	getJobOrderById,
 	getJobOrderStats,
 	getRemarkHistory,
+	getRequesters,
 	addFollowUp
 } from '#lib/server/services/joborder.services.ts';
-import type { NewFarmTask } from '#lib/server/db/joborder.schema.ts';
+import type { FarmTask, NewFarmTask } from '#lib/server/db/joborder.schema.ts';
+
+const VALID_STATUSES = new Set(['Pending', 'In Progress', 'Complete']);
 
 export const load: PageServerLoad = async ({ url }) => {
-	const param = (key: string, fallback = '') => url.searchParams.get(key) ?? fallback;
+	const filters = readFilters(url.searchParams);
 
-	const filters = {
-		search: param('search'),
-		status: param('status', 'All'),
-		farm: param('farm', 'All'),
-		date: param('date'),
-		from: param('from'),
-		to: param('to'),
-		joType: param('joType', 'All'),
-		sort: param('sort', 'newest')
-	};
-
-	// A single picked date overrides the from/to range
-	const [tasks, stats] = await Promise.all([
-		getJobOrders({
-			...filters,
-			from: filters.date || filters.from,
-			to: filters.date || filters.to
-		}),
-		getJobOrderStats()
+	const [tasks, stats, requesters] = await Promise.all([
+		getJobOrders(filters),
+		getJobOrderStats(),
+		getRequesters()
 	]);
 
 	const history = await getRemarkHistory(tasks.map((t) => t.id));
@@ -43,7 +32,8 @@ export const load: PageServerLoad = async ({ url }) => {
 	return {
 		tasks: tasks.map((t) => ({ ...t, history: history.filter((h) => h.taskId === t.id) })),
 		stats,
-		filters
+		filters,
+		requesters
 	};
 };
 
@@ -64,17 +54,44 @@ function toNewFarmTask(data: ReturnType<typeof jobOrderSchema.parse>): NewFarmTa
 		joNo: data.joNo || null,
 		startTime: data.startTime || null,
 		endTime: data.endTime || null,
-		status: data.status,
-		notes: data.notes || null,
 		actlstartTime: data.actlstartTime || null,
-		actlendTime: data.actlendTime || null
+		actlendTime: data.actlendTime || null,
+		status: data.status,
+		notes: data.notes || null
 	};
 }
 
-// Job orders requested from the validator app are locked
 async function isRequested(id: string) {
 	const task = await getJobOrderById(id);
 	return !!(task?.senderId || task?.senderName);
+}
+
+// When the admin saves without typing a remark, describe what changed so the
+// history entry isn't empty.
+function buildChangeSummary(
+	before: FarmTask,
+	after: {
+		status: string;
+		startTime: string | null;
+		endTime: string | null;
+		actlstartTime: string | null;
+		actlendTime: string | null;
+		mnlJoNo: string | null;
+	}
+): string {
+	const changes: string[] = [];
+	if (before.status !== after.status) changes.push(`Status: ${before.status} → ${after.status}`);
+	if ((before.mnlJoNo ?? null) !== after.mnlJoNo)
+		changes.push(`MNL JO#: ${before.mnlJoNo ?? '—'} → ${after.mnlJoNo ?? '—'}`);
+	if ((before.startTime ?? null) !== after.startTime)
+		changes.push(`Start: ${before.startTime ?? '—'} → ${after.startTime ?? '—'}`);
+	if ((before.endTime ?? null) !== after.endTime)
+		changes.push(`End: ${before.endTime ?? '—'} → ${after.endTime ?? '—'}`);
+	if ((before.actlstartTime ?? null) !== after.actlstartTime)
+		changes.push(`Actual start: ${before.actlstartTime ?? '—'} → ${after.actlstartTime ?? '—'}`);
+	if ((before.actlendTime ?? null) !== after.actlendTime)
+		changes.push(`Actual end: ${before.actlendTime ?? '—'} → ${after.actlendTime ?? '—'}`);
+	return changes.join('\n');
 }
 
 export const actions: Actions = {
@@ -145,7 +162,7 @@ export const actions: Actions = {
 		const message = raw.message?.trim() ?? '';
 
 		if (!id) return fail(400, { message: 'Missing job order ID' });
-		if (status !== 'Pending' && status !== 'Complete') {
+		if (!VALID_STATUSES.has(status)) {
 			return fail(400, { message: 'Invalid status' });
 		}
 		if (message.length > 2000) return fail(400, { message: 'Remarks are too long' });
@@ -170,7 +187,24 @@ export const actions: Actions = {
 		const mnlJoNo = mnl.data.mnlJoNo || null;
 
 		try {
-			if (!(await isRequested(id))) return fail(404, { message: 'Requested job order not found' });
+			const current = await getJobOrderById(id);
+			if (!current || !(current.senderId || current.senderName)) {
+				return fail(404, { message: 'Requested job order not found' });
+			}
+
+			// Prefer the admin's own text; fall back to an auto-generated diff
+			// so status/date-only saves still land in history.
+			const summary =
+				message ||
+				buildChangeSummary(current, {
+					status,
+					startTime,
+					endTime,
+					actlstartTime,
+					actlendTime,
+					mnlJoNo
+				});
+
 			await addFollowUp(id, {
 				status,
 				startTime,
@@ -178,7 +212,7 @@ export const actions: Actions = {
 				actlstartTime,
 				actlendTime,
 				mnlJoNo,
-				message,
+				message: summary,
 				authorName: locals.user?.name ?? 'Admin'
 			});
 			return { success: true, message: 'Job order updated' };

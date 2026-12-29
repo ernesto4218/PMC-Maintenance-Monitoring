@@ -42,6 +42,7 @@
 
 <JobOrderHeader
 	filters={data.filters}
+	requesters={data.requesters}
 	stats={data.stats}
 	{refreshing}
 	onAdd={() => openForm()}

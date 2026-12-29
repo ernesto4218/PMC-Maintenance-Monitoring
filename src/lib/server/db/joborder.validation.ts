@@ -15,6 +15,6 @@ export const jobOrderSchema = z.object({
 	endTime: optionalDate,
 	actlstartTime: optionalDate,
 	actlendTime: optionalDate,
-	status: z.enum(['Pending', 'Complete']).default('Pending'),
+	status: z.enum(['Pending', 'In Progress', 'Complete']).default('Pending'),
 	notes: z.string().optional()
 });

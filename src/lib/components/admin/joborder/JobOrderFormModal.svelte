@@ -51,9 +51,36 @@
 		});
 	});
 
-	function handleSubmit() {
-		submitting = true;
+	const FIELD_LABELS: Record<string, string> = {
+		date: 'Date',
+		farm: 'Farm',
+		task: 'Task',
+		mnlJoNo: 'MNL JO#',
+		startTime: 'Start date',
+		endTime: 'End date',
+		actlstartTime: 'Actual start date',
+		actlendTime: 'Actual end date',
+		status: 'Status',
+		notes: 'Notes'
+	};
+
+	function handleSubmit({ cancel }: { cancel: () => void }) {
 		errors = {};
+
+		const missing: Record<string, string[]> = {};
+		if (!date) missing.date = ['Date is required'];
+		if (!farm) missing.farm = ['Farm is required'];
+		if (!task.trim()) missing.task = ['Task is required'];
+
+		const missingKeys = Object.keys(missing);
+		if (missingKeys.length) {
+			errors = missing;
+			toast.error(`Please fill in: ${missingKeys.map((k) => FIELD_LABELS[k]).join(', ')}`);
+			cancel();
+			return;
+		}
+
+		submitting = true;
 		return async ({ result }: { result: any }) => {
 			submitting = false;
 			if (result.type === 'success') {
@@ -62,7 +89,10 @@
 				await invalidateAll();
 			} else if (result.type === 'failure') {
 				errors = result.data?.errors ?? {};
-				toast.error(result.data?.message ?? 'Check the highlighted fields');
+				const details = Object.entries(errors)
+					.map(([key, msgs]) => `${FIELD_LABELS[key] ?? key}: ${msgs?.[0]}`)
+					.join(', ');
+				toast.error(details || (result.data?.message ?? 'Not saved. Please try again.'));
 			} else {
 				toast.error('Something went wrong');
 			}
@@ -177,6 +207,7 @@
 						{status}
 					</Select.Trigger>
 					<Select.Content class="rounded-md">
+						<Select.Item value="In Progress">In Progress</Select.Item>
 						<Select.Item value="Pending">Pending</Select.Item>
 						<Select.Item value="Complete">Complete</Select.Item>
 					</Select.Content>
