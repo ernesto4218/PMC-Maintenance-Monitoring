@@ -1,6 +1,7 @@
 services:
   app:
-    build: .
+    build:
+      context: .
     restart: always
 
     environment:
