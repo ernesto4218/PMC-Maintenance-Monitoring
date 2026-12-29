@@ -28,14 +28,12 @@
 	const perPage = $derived(Number(pageSize));
 	let currentPage = $state(1);
 
-	// Back to page 1 when the filters in the URL change
 	const query = $derived(appPage.url.search);
 	$effect.pre(() => {
 		query;
 		currentPage = 1;
 	});
 
-	// Stay in range, e.g. after deleting the only row on the last page
 	const lastPage = $derived(Math.max(1, Math.ceil(tasks.length / perPage)));
 	$effect.pre(() => {
 		if (currentPage > lastPage) currentPage = lastPage;
@@ -70,7 +68,6 @@
 		});
 	}
 
-	/** Up to two initials for the avatar circle */
 	function initials(name: string | null | undefined) {
 		const n = (name ?? '').trim();
 		if (!n) return '?';
@@ -80,7 +77,6 @@
 		return (first + second).toUpperCase() || '?';
 	}
 
-	/** Deterministic avatar color per user, so the same person keeps the same color */
 	function avatarColor(seed: string | null | undefined) {
 		const s = (seed ?? '').trim().toLowerCase();
 		if (!s) return 'bg-gray-100 text-gray-700 ring-gray-200';
@@ -98,7 +94,6 @@
 		return palette[hash % palette.length];
 	}
 
-	// Keep only the id, so the dialog shows fresh data after a reload
 	let viewingId = $state<string | null>(null);
 	const viewing = $derived(tasks.find((t) => t.id === viewingId));
 	let draft = $state('');
@@ -107,6 +102,8 @@
 	let newStart = $state('');
 	let newEnd = $state('');
 	let newMnl = $state('');
+	let newActualStart = $state('');
+	let newActualEnd = $state('');
 
 	const changed = $derived(
 		!!viewing &&
@@ -114,6 +111,8 @@
 				newStatus !== viewing.status ||
 				newStart !== (viewing.startTime ?? '') ||
 				newEnd !== (viewing.endTime ?? '') ||
+				newActualStart !== (viewing.actlstartTime ?? '') ||
+				newActualEnd !== (viewing.actlendTime ?? '') ||
 				newMnl !== (viewing.mnlJoNo ?? ''))
 	);
 
@@ -124,13 +123,20 @@
 		newStatus = task?.status ?? 'Pending';
 		newStart = task?.startTime ?? '';
 		newEnd = task?.endTime ?? '';
+		newActualStart = task?.actlstartTime ?? '';
+		newActualEnd = task?.actlendTime ?? '';
 		newMnl = task?.mnlJoNo ?? '';
 	}
 
-	// The remarks sent with the proposal, followed by every admin remark
+	// FIX: read the original request remark from `remarks`/`notes` (the fields
+	// that actually get populated) and only fall back to `payload.remarks`.
 	const chat = $derived.by(() => {
 		if (!viewing) return [];
-		const original = (viewing.payload as { remarks?: string } | null)?.remarks;
+		const original =
+			viewing.remarks ||
+			viewing.notes ||
+			(viewing.payload as { remarks?: string } | null)?.remarks ||
+			'';
 		const first = original
 			? [
 					{
@@ -145,12 +151,10 @@
 		return [...first, ...viewing.history.map((h) => ({ ...h, mine: true }))];
 	});
 
-	// Keep the newest message in view
 	function scrollDown(node: HTMLElement) {
 		node.scrollTop = node.scrollHeight;
 	}
 
-	// Clicks on the status and action controls should not open the dialog
 	function viewRow(e: MouseEvent, id: string) {
 		if ((e.target as HTMLElement).closest('button, form, a')) return;
 		openView(id);
@@ -178,6 +182,8 @@
 					<Table.Head class="h-8">Proposed date</Table.Head>
 					<Table.Head class="h-8">Start</Table.Head>
 					<Table.Head class="h-8">End</Table.Head>
+					<Table.Head class="h-8">Actual start</Table.Head>
+					<Table.Head class="h-8">Actual end</Table.Head>
 					<Table.Head class="h-8">Status</Table.Head>
 					<Table.Head class="h-8 w-20"><span class="sr-only">Actions</span></Table.Head>
 				</Table.Row>
@@ -210,8 +216,8 @@
 						<Table.Cell class="py-1.5">
 							<p class="w-72 break-words whitespace-pre-wrap">{task.description || '—'}</p>
 						</Table.Cell>
-						<Table.Cell class="py-1.5">
-							<p class="w-40 truncate" title={task.remarks || task.notes}>
+						<Table.Cell class="py-1.5 align-top">
+							<p class="w-64 break-words whitespace-pre-wrap">
 								{task.remarks || task.notes || '—'}
 							</p>
 						</Table.Cell>
@@ -225,34 +231,14 @@
 							{fmtDate(task.startTime) || '—'}
 						</Table.Cell>
 						<Table.Cell class="py-1.5 whitespace-nowrap">{fmtDate(task.endTime) || '—'}</Table.Cell>
+						<Table.Cell class="py-1.5 whitespace-nowrap">
+							{fmtDate(task.actlstartTime) || '—'}
+						</Table.Cell>
+						<Table.Cell class="py-1.5 whitespace-nowrap">
+							{fmtDate(task.actlendTime) || '—'}
+						</Table.Cell>
 						<Table.Cell class="py-1.5">
-							<form
-								method="POST"
-								action="?/toggleStatus"
-								use:enhance={() =>
-									async ({ result, update }) => {
-										if (result.type === 'success') {
-											toast.success(String(result.data?.message ?? 'Status updated'));
-											await update();
-										} else if (result.type === 'failure') {
-											toast.error(String(result.data?.message ?? 'Failed to update'));
-										} else {
-											toast.error('Unexpected error');
-										}
-									}}
-							>
-								<input type="hidden" name="id" value={task.id} />
-								<input type="hidden" name="currentStatus" value={task.status} />
-								<button
-									type="submit"
-									class="cursor-pointer rounded hover:opacity-75 focus-visible:ring-2 focus-visible:ring-red-500"
-									title={task.status === 'Complete'
-										? 'Click to mark as pending'
-										: 'Click to mark as complete'}
-								>
-									<StatusBadge status={task.status} />
-								</button>
-							</form>
+							<StatusBadge status={task.status} />
 						</Table.Cell>
 						<Table.Cell class="py-1.5">
 							<div class="flex justify-end">
@@ -343,48 +329,60 @@
 
 <Dialog.Root bind:open={() => !!viewing, (open) => !open && (viewingId = null)}>
 	<Dialog.Content
-		class="flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-md"
+		class="flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-lg"
 	>
 		{#if viewing}
 			{@const requested = !!(viewing.senderId || viewing.senderName)}
 
-			<!-- Header: gradient strip with farm badge, status, task title -->
-			<div
-				class="shrink-0 border-b-2 border-red-600 bg-gradient-to-r from-red-50/60 to-white px-5 py-3 pr-12"
-			>
-				<div class="flex items-center gap-2 text-xs">
-					<span class="rounded bg-red-600 px-2 py-0.5 font-semibold text-white">
-						{viewing.farm}
+			<!-- Header -->
+			<div class="shrink-0 border-b bg-white px-5 py-4 pr-12">
+				<div class="flex flex-wrap items-center gap-1.5">
+					<span class="rounded-md bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+						{viewing.farm}{#if viewing.farmCode}<span class="font-normal opacity-80">
+								· {viewing.farmCode}
+							</span>{/if}
 					</span>
 					<StatusBadge status={viewing.status} />
 				</div>
-				<Dialog.Title class="mt-1 text-base leading-snug font-semibold break-words">
+				<Dialog.Title class="mt-2 text-base leading-snug font-semibold break-words">
 					{viewing.task}
 				</Dialog.Title>
-				<Dialog.Description class="mt-0.5 text-xs text-muted-foreground">
-					{viewing.joNo ? `JO# ${viewing.joNo}` : 'No JO#'}
-					{viewing.senderName ? ` · ${viewing.senderName}` : ''}
+				<Dialog.Description
+					class="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground"
+				>
+					<span>{fmtDate(viewing.date) || 'No date'}</span>
+					{#if viewing.joNo}<span>· JO# {viewing.joNo}</span>{/if}
+					{#if viewing.senderName}<span>· {viewing.senderName}</span>{/if}
 				</Dialog.Description>
 			</div>
 
-			<!-- Scrollable body -->
+			<!-- Body -->
 			<div class="min-h-0 flex-1 space-y-3 overflow-y-auto bg-stone-50 px-5 py-4">
-				<!-- Details -->
-				<dl class="grid grid-cols-2 gap-x-3 gap-y-2">
-					{#each [[requested ? 'Proposed date' : 'Date', fmtDate(viewing.date)], ['Requested by', viewing.senderName], ['JO#', viewing.joNo], ['Farm code', viewing.farmCode]] as [label, value] (label)}
-						<div>
-							<dt class="text-xs text-muted-foreground">{label}</dt>
-							<dd class="text-sm font-medium break-words">{value || '—'}</dd>
-						</div>
-					{/each}
+				<dl class="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border bg-white p-3.5">
+					<div>
+						<dt class="text-[11px] text-muted-foreground">Requested by</dt>
+						<dd class="text-sm font-medium break-words">{viewing.senderName || '—'}</dd>
+					</div>
+					<div>
+						<dt class="text-[11px] text-muted-foreground">JO#</dt>
+						<dd class="text-sm font-medium break-words tabular-nums">{viewing.joNo || '—'}</dd>
+					</div>
+					<div>
+						<dt class="text-[11px] text-muted-foreground">MNL JO#</dt>
+						<dd class="text-sm font-medium break-words tabular-nums">{viewing.mnlJoNo || '—'}</dd>
+					</div>
+					<div>
+						<dt class="text-[11px] text-muted-foreground">Farm code</dt>
+						<dd class="text-sm font-medium break-words">{viewing.farmCode || '—'}</dd>
+					</div>
 				</dl>
 
-				{#if viewing.description}
-					<div class="rounded-xl border border-gray-200 bg-white px-3 py-2 shadow-sm">
-						<p class="text-xs text-muted-foreground">Description</p>
-						<p class="text-sm break-words whitespace-pre-wrap">{viewing.description}</p>
-					</div>
-				{/if}
+				<div class="rounded-xl border bg-white px-3.5 py-3">
+					<p class="text-[11px] text-muted-foreground">Description</p>
+					<p class="mt-0.5 text-sm break-words whitespace-pre-wrap">
+						{viewing.description || '—'}
+					</p>
+				</div>
 
 				{#if requested}
 					<form
@@ -410,57 +408,94 @@
 					>
 						<input type="hidden" name="id" value={viewing.id} />
 
-						<div class="grid grid-cols-2 gap-3">
-							<div class="grid gap-1">
-								<label for="view-status" class="text-xs font-medium">Status</label>
-								<select
-									id="view-status"
-									name="status"
-									bind:value={newStatus}
-									class="h-8 w-full rounded-md border bg-white px-2 text-sm focus:border-red-500 focus:outline-none"
-								>
-									<option value="Pending">Pending</option>
-									<option value="Complete">Complete</option>
-								</select>
-							</div>
-							<div class="grid gap-1">
-								<label for="view-mnl" class="text-xs font-medium">MNL JO#</label>
-								<input
-									id="view-mnl"
-									name="mnlJoNo"
-									inputmode="numeric"
-									maxlength="50"
-									bind:value={newMnl}
-									oninput={(e) => (newMnl = e.currentTarget.value.replace(/\D/g, ''))}
-									class="h-8 w-full rounded-md border bg-white px-2 text-sm focus:border-red-500 focus:outline-none"
-								/>
-							</div>
-						</div>
-
-						<div class="grid grid-cols-2 gap-3">
-							<div class="grid gap-1">
-								<label for="view-start" class="text-xs font-medium">Start date</label>
-								<DatePicker id="view-start" name="startTime" bind:value={newStart} clearable />
-							</div>
-							<div class="grid gap-1">
-								<label for="view-end" class="text-xs font-medium">End date</label>
-								<DatePicker id="view-end" name="endTime" bind:value={newEnd} clearable />
+						<div class="rounded-xl border bg-white p-3.5">
+							<div class="grid grid-cols-2 gap-3">
+								<div class="grid gap-1">
+									<label for="view-status" class="text-xs font-medium">Status</label>
+									<select
+										id="view-status"
+										name="status"
+										bind:value={newStatus}
+										class="h-8 w-full rounded-md border bg-white px-2 text-sm focus:border-red-500 focus:outline-none"
+									>
+										<option value="In Progress">In Progress</option>
+										<option value="Pending">Pending</option>
+										<option value="Complete">Complete</option>
+									</select>
+								</div>
+								<div class="grid gap-1">
+									<label for="view-mnl" class="text-xs font-medium">MNL JO#</label>
+									<input
+										id="view-mnl"
+										name="mnlJoNo"
+										inputmode="numeric"
+										maxlength="50"
+										bind:value={newMnl}
+										oninput={(e) => (newMnl = e.currentTarget.value.replace(/\D/g, ''))}
+										class="h-8 w-full rounded-md border bg-white px-2 text-sm focus:border-red-500 focus:outline-none"
+									/>
+								</div>
 							</div>
 						</div>
 
-						<!-- Remarks history, chat-style (failed-reports look) -->
-						<div class="grid gap-2">
-							<label for="view-remark" class="text-xs font-medium">Remarks</label>
+						<div class="rounded-xl border bg-white p-3.5">
+							<p class="mb-2 text-[11px] font-medium text-muted-foreground">Proposed dates</p>
+							<div class="grid grid-cols-2 gap-3">
+								<div class="grid gap-1">
+									<label for="view-start" class="text-xs font-medium">Start</label>
+									<DatePicker id="view-start" name="startTime" bind:value={newStart} clearable />
+								</div>
+								<div class="grid gap-1">
+									<label for="view-end" class="text-xs font-medium">End</label>
+									<DatePicker id="view-end" name="endTime" bind:value={newEnd} clearable />
+								</div>
+							</div>
+						</div>
+
+						<div class="rounded-xl border bg-white p-3.5">
+							<p class="mb-2 text-[11px] font-medium text-muted-foreground">Actual dates</p>
+							<div class="grid grid-cols-2 gap-3">
+								<div class="grid gap-1">
+									<label for="view-actual-start" class="text-xs font-medium">Start</label>
+									<DatePicker
+										id="view-actual-start"
+										name="actlstartTime"
+										bind:value={newActualStart}
+										clearable
+									/>
+								</div>
+								<div class="grid gap-1">
+									<label for="view-actual-end" class="text-xs font-medium">End</label>
+									<DatePicker
+										id="view-actual-end"
+										name="actlendTime"
+										bind:value={newActualEnd}
+										clearable
+									/>
+								</div>
+							</div>
+						</div>
+
+						<div class="rounded-xl border bg-white p-3.5">
+							<div class="mb-2 flex items-center justify-between">
+								<label for="view-remark" class="text-[11px] font-medium text-muted-foreground">
+									Remarks
+								</label>
+								{#if chat.length}
+									<span class="text-[10px] text-muted-foreground">
+										{chat.length} message{chat.length === 1 ? '' : 's'}
+									</span>
+								{/if}
+							</div>
 							{#if chat.length}
 								{#key chat.length}
 									<ul
 										use:scrollDown
-										class="max-h-56 space-y-3 overflow-y-auto rounded-xl bg-stone-100 p-2.5"
+										class="mb-2 max-h-56 space-y-3 overflow-y-auto rounded-lg bg-stone-100 p-2.5"
 									>
 										{#each chat as m (m.id)}
 											{@const who = m.authorName || 'Unknown user'}
 											<li class="flex items-start gap-2.5">
-												<!-- Avatar -->
 												<div
 													class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ring-1 ring-inset {avatarColor(
 														who
@@ -470,7 +505,6 @@
 													{initials(who)}
 												</div>
 
-												<!-- Bubble column -->
 												<div class="min-w-0 flex-1">
 													<div class="mb-1 flex items-baseline gap-2">
 														<span class="truncate text-[11px] font-semibold text-gray-900">
@@ -494,12 +528,10 @@
 								{/key}
 							{:else}
 								<div
-									class="rounded-xl border border-dashed border-gray-200 bg-stone-100 px-3 py-5 text-center"
+									class="mb-2 rounded-lg border border-dashed border-gray-200 bg-stone-50 px-3 py-4 text-center"
 								>
 									<p class="text-xs font-medium text-gray-700">No remarks yet</p>
-									<p class="mt-0.5 text-[11px] text-gray-500">
-										Changes to remarks will appear here.
-									</p>
+									<p class="mt-0.5 text-[11px] text-gray-500">Add the first one below.</p>
 								</div>
 							{/if}
 							<textarea
@@ -519,26 +551,29 @@
 							size="sm"
 							class="w-full rounded-md bg-red-600 text-white hover:bg-red-700"
 						>
-							{sending ? 'Saving…' : 'Save'}
+							{sending ? 'Saving…' : 'Save changes'}
 						</Button>
 					</form>
 				{:else}
-					<dl class="space-y-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
-						{#each [['Status', viewing.status], ['Start date', fmtDate(viewing.startTime)], ['End date', fmtDate(viewing.endTime)], ['MNL JO#', viewing.mnlJoNo], ['Remarks', viewing.notes]] as [label, value] (label)}
-							{#if value}
-								<div>
-									<dt class="text-xs text-muted-foreground">{label}</dt>
-									<dd class="text-sm break-words whitespace-pre-wrap">{value}</dd>
-								</div>
-							{/if}
+					<dl class="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border bg-white p-3.5">
+						{#each [['Start date', fmtDate(viewing.startTime)], ['End date', fmtDate(viewing.endTime)], ['Actual start', fmtDate(viewing.actlstartTime)], ['Actual end', fmtDate(viewing.actlendTime)]] as [label, value] (label)}
+							<div>
+								<dt class="text-[11px] text-muted-foreground">{label}</dt>
+								<dd class="text-sm font-medium">{value || '—'}</dd>
+							</div>
 						{/each}
 					</dl>
+					<div class="rounded-xl border bg-white px-3.5 py-3">
+						<p class="text-[11px] text-muted-foreground">Remarks</p>
+						<p class="mt-0.5 text-sm break-words whitespace-pre-wrap">
+							{viewing.remarks || viewing.notes || '—'}
+						</p>
+					</div>
 				{/if}
 			</div>
 
-			<!-- Footer with Close -->
-			<div class="flex shrink-0 items-center justify-between border-t bg-white px-5 py-3">
-				<p class="text-[11px] text-gray-400">Most recent last</p>
+			<!-- Footer -->
+			<div class="flex shrink-0 items-center justify-end border-t bg-white px-5 py-3">
 				<Button
 					type="button"
 					variant="outline"

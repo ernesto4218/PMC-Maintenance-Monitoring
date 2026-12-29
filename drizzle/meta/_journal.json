@@ -57,6 +57,13 @@
       "when": 1798441297212,
       "tag": "0007_cheerful_wiccan",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1798514829601,
+      "tag": "0008_aberrant_mephisto",
+      "breakpoints": true
     }
   ]
 }

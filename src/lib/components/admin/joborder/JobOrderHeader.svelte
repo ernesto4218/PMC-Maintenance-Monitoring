@@ -6,72 +6,43 @@
 		CircleCheck,
 		FileSpreadsheet,
 		List,
+		LoaderCircle,
 		Plus,
-		RefreshCw,
-		Search,
-		X
+		RefreshCw
 	} from '@lucide/svelte';
-	import * as Select from '#lib/components/ui/select/index.ts';
 	import { cn } from '#lib/utils.ts';
-	import { FARM_OPTIONS } from '#lib/constants/farms.ts';
+	import {
+		writeFilters,
+		type JobOrderFilters as Filters
+	} from '#lib/constants/joborder-filters.ts';
+	import JobOrderFilters from './JobOrderFilters.svelte';
 
 	let {
 		filters,
+		requesters = [],
 		stats,
 		refreshing = false,
 		onAdd,
 		onRefresh
 	}: {
-		filters: { search: string; status: string; farm: string; date: string };
-		stats: { total: number; pending: number; complete: number };
+		filters: Filters;
+		requesters?: string[];
+		stats: { total: number; pending: number; complete: number; inProgress: number };
 		refreshing?: boolean;
 		onAdd: () => void;
 		onRefresh: () => void;
 	} = $props();
 
-	let search = $state('');
-	let status = $state('All');
-	let farm = $state('All');
-	let date = $state('');
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	let lastSynced = '';
-
-	$effect.pre(() => {
-		const incoming = JSON.stringify(filters);
-		if (incoming === lastSynced) return;
-		lastSynced = incoming;
-		({ search, status, farm, date } = filters);
-	});
-
 	const tabs = $derived([
 		{ key: 'All', label: 'All', icon: List, value: stats.total },
 		{ key: 'Pending', label: 'Pending', icon: CircleAlert, value: stats.pending },
+		{ key: 'In Progress', label: 'In Progress', icon: LoaderCircle, value: stats.inProgress },
 		{ key: 'Complete', label: 'Complete', icon: CircleCheck, value: stats.complete }
 	]);
 
-	const hasFilters = $derived(!!search.trim() || status !== 'All' || farm !== 'All' || !!date);
-
-	function apply(delay = 0) {
-		clearTimeout(timer);
-		timer = setTimeout(() => {
-			const params = new URLSearchParams();
-			if (search) params.set('search', search);
-			if (status !== 'All') params.set('status', status);
-			if (farm !== 'All') params.set('farm', farm);
-			if (date) params.set('date', date);
-			goto(`?${params}`, { reset: false, replace: true });
-		}, delay);
-	}
-
-	function setStatus(value: string) {
-		status = value;
-		apply();
-	}
-
-	function clearFilters() {
-		search = date = '';
-		status = farm = 'All';
-		apply();
+	// Change only the status and keep the other filters
+	function setStatus(status: string) {
+		goto(`?${writeFilters({ ...filters, status })}`, { reset: false, replace: true });
 	}
 </script>
 
@@ -107,10 +78,10 @@
 			<button
 				type="button"
 				onclick={() => setStatus(tab.key)}
-				aria-pressed={status === tab.key}
+				aria-pressed={filters.status === tab.key}
 				class={cn(
 					'flex shrink-0 items-center gap-1.5 border-b-2 py-2 text-sm transition-colors',
-					status === tab.key
+					filters.status === tab.key
 						? 'border-red-600 font-medium text-red-600'
 						: 'border-transparent text-gray-500 hover:text-gray-900'
 				)}
@@ -122,51 +93,7 @@
 		{/each}
 	</div>
 
-	<div class="flex flex-wrap items-center gap-2 px-4 py-2">
-		<div class="relative min-w-48 flex-1">
-			<Search
-				size={14}
-				class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-gray-400"
-			/>
-			<input
-				type="search"
-				bind:value={search}
-				oninput={() => apply(300)}
-				placeholder="Search job orders"
-				aria-label="Search job orders"
-				class="h-8 w-full rounded-md border border-gray-200 pr-2 pl-8 text-sm focus:border-red-500 focus:outline-none"
-			/>
-		</div>
-
-		<Select.Root type="single" bind:value={farm} onValueChange={() => apply()}>
-			<Select.Trigger size="sm" class="w-36 rounded-md text-xs" aria-label="Farm">
-				<span class="truncate">{farm === 'All' ? 'All farms' : farm}</span>
-			</Select.Trigger>
-			<Select.Content class="max-w-[calc(100vw-2rem)]">
-				<Select.Item value="All" label="All farms">All farms</Select.Item>
-				{#each FARM_OPTIONS as f (f)}
-					<Select.Item value={f} label={f}>{f}</Select.Item>
-				{/each}
-			</Select.Content>
-		</Select.Root>
-
-		<input
-			type="date"
-			bind:value={date}
-			onchange={() => apply()}
-			aria-label="Date"
-			class="h-8 w-36 rounded-md border border-gray-200 px-2 text-xs focus:border-red-500 focus:outline-none"
-		/>
-
-		{#if hasFilters}
-			<button
-				type="button"
-				onclick={clearFilters}
-				class="inline-flex h-8 items-center gap-1 px-1 text-xs font-medium text-red-600 hover:underline"
-			>
-				<X size={12} />
-				Clear
-			</button>
-		{/if}
+	<div class="px-4 py-2">
+		<JobOrderFilters {filters} {requesters} />
 	</div>
 </header>

@@ -7,49 +7,108 @@ import {
 	type FarmTaskRemark,
 	type NewFarmTask
 } from '#lib/server/db/joborder.schema.ts';
-import { and, asc, desc, eq, gte, inArray, like, lte, ne, or, sql } from 'drizzle-orm';
+import { defaultFilters, type JobOrderFilters } from '#lib/constants/joborder-filters.ts';
+import type { AnyMySqlColumn } from 'drizzle-orm/mysql-core';
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	gt,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	like,
+	lt,
+	lte,
+	ne,
+	or,
+	sql
+} from 'drizzle-orm';
 
-export type JobOrderFilters = {
-	search?: string;
-	status?: string;
-	farm?: string;
-	from?: string;
-	to?: string;
-	joType?: string;
-	sort?: string;
-};
+const filled = (col: AnyMySqlColumn) => ne(col, ''); // also leaves out NULL
+const blank = (col: AnyMySqlColumn) => or(isNull(col), eq(col, ''));
 
-export async function getJobOrders(f: JobOrderFilters = {}): Promise<FarmTask[]> {
-	const term = f.search?.trim() ? `%${f.search.trim()}%` : '';
-	const order = f.sort === 'oldest' ? asc : desc;
+function progressCondition(progress: string) {
+	const t = farmTasks;
+	const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+
+	switch (progress) {
+		case 'notStarted':
+			return and(isNull(t.actlstartTime), isNull(t.actlendTime), ne(t.status, 'Complete'));
+		case 'ongoing':
+			return and(isNotNull(t.actlstartTime), isNull(t.actlendTime), ne(t.status, 'Complete'));
+		case 'finished':
+			return or(isNotNull(t.actlendTime), eq(t.status, 'Complete'));
+		case 'overdue':
+			return and(lt(t.endTime, today), isNull(t.actlendTime), ne(t.status, 'Complete'));
+		case 'startedLate':
+			return gt(t.actlstartTime, t.startTime);
+		case 'finishedLate':
+			return gt(t.actlendTime, t.endTime);
+		case 'onTime':
+			return lte(t.actlendTime, t.endTime);
+	}
+}
+
+export async function getJobOrders(f: JobOrderFilters = defaultFilters()): Promise<FarmTask[]> {
+	const t = farmTasks;
+	const term = f.search.trim() ? `%${f.search.trim()}%` : '';
+	const searchable = [
+		t.farm,
+		t.farmCode,
+		t.task,
+		t.mnlJoNo,
+		t.joNo,
+		t.notes,
+		t.senderName,
+		t.description,
+		t.remarks
+	];
+
+	const ranges = [
+		[t.date, f.from, f.to],
+		[t.startTime, f.startFrom, f.startTo],
+		[t.endTime, f.endFrom, f.endTo],
+		[t.actlstartTime, f.actualStartFrom, f.actualStartTo],
+		[t.actlendTime, f.actualEndFrom, f.actualEndTo],
+		[t.submittedDate, f.submittedFrom, f.submittedTo]
+	] as const;
+
+	const joNumber = sql`cast(${t.joNo} as unsigned)`;
+	const order = {
+		oldest: [asc(t.date), asc(t.createdAt)],
+		joDesc: [desc(joNumber)],
+		joAsc: [asc(joNumber)],
+		farm: [asc(t.farm), desc(t.date)],
+		start: [desc(t.startTime), desc(t.date)]
+	}[f.sort] ?? [desc(t.date), desc(t.createdAt)];
 
 	return db
 		.select()
-		.from(farmTasks)
+		.from(t)
 		.where(
 			and(
-				term
-					? or(
-							like(farmTasks.farm, term),
-							like(farmTasks.task, term),
-							like(farmTasks.mnlJoNo, term),
-							like(farmTasks.joNo, term),
-							like(farmTasks.notes, term),
-							like(farmTasks.senderName, term),
-							like(farmTasks.description, term),
-							like(farmTasks.remarks, term)
-						)
-					: undefined,
-				f.status && f.status !== 'All' ? eq(farmTasks.status, f.status) : undefined,
-				f.farm && f.farm !== 'All' ? eq(farmTasks.farm, f.farm) : undefined,
-				f.from ? gte(farmTasks.date, f.from) : undefined,
-				f.to ? lte(farmTasks.date, f.to) : undefined,
-				// ne() also leaves out NULL values
-				f.joType === 'jo' ? ne(farmTasks.joNo, '') : undefined,
-				f.joType === 'mnl' ? ne(farmTasks.mnlJoNo, '') : undefined
+				term ? or(...searchable.map((col) => like(col, term))) : undefined,
+				f.status !== 'All' ? eq(t.status, f.status) : undefined,
+				f.farm.length ? inArray(t.farm, f.farm) : undefined,
+				f.requester.length ? inArray(t.senderName, f.requester) : undefined,
+				f.source === 'requested' ? or(filled(t.senderId), filled(t.senderName)) : undefined,
+				f.source === 'manual' ? and(blank(t.senderId), blank(t.senderName)) : undefined,
+				f.joType === 'jo' ? filled(t.joNo) : undefined,
+				f.joType === 'mnl' ? filled(t.mnlJoNo) : undefined,
+				f.joType === 'noMnl' ? blank(t.mnlJoNo) : undefined,
+				f.remarks === 'with' ? or(filled(t.remarks), filled(t.notes)) : undefined,
+				f.remarks === 'without' ? and(blank(t.remarks), blank(t.notes)) : undefined,
+				progressCondition(f.progress),
+				...ranges.flatMap(([col, from, to]) => [
+					from ? gte(col, from) : undefined,
+					to ? lte(col, to) : undefined
+				])
 			)
 		)
-		.orderBy(order(farmTasks.date), order(farmTasks.createdAt));
+		.orderBy(...order);
 }
 
 export async function getJobOrderById(id: string): Promise<FarmTask | undefined> {
@@ -67,7 +126,6 @@ async function nextJoNo(): Promise<string> {
 export async function createJobOrder(data: NewFarmTask): Promise<FarmTask> {
 	const id = data.id ?? crypto.randomUUID();
 
-	// If two people save at once, the unique index rejects one, so retry
 	for (let attempt = 1; ; attempt++) {
 		try {
 			await db.insert(farmTasks).values({ ...data, id, joNo: await nextJoNo() });
@@ -83,7 +141,6 @@ export async function createJobOrder(data: NewFarmTask): Promise<FarmTask> {
 }
 
 export async function updateJobOrder(id: string, data: Partial<NewFarmTask>): Promise<FarmTask> {
-	// id and JO# never change after creation
 	const { id: _id, joNo: _joNo, ...safe } = data;
 	await db
 		.update(farmTasks)
@@ -100,6 +157,7 @@ export async function deleteJobOrder(id: string): Promise<void> {
 export async function getJobOrderStats(): Promise<{
 	total: number;
 	pending: number;
+	inProgress: number;
 	complete: number;
 }> {
 	const rows = await db
@@ -109,19 +167,26 @@ export async function getJobOrderStats(): Promise<{
 
 	let total = 0;
 	let pending = 0;
+	let inProgress = 0;
 	let complete = 0;
 	for (const r of rows) {
 		const c = Number(r.count);
 		total += c;
 		if (r.status === 'Pending') pending = c;
+		if (r.status === 'In Progress') inProgress = c;
 		if (r.status === 'Complete') complete = c;
 	}
-	return { total, pending, complete };
+	return { total, pending, inProgress, complete };
 }
 
 export async function getDistinctFarms(): Promise<string[]> {
 	const rows = await db.selectDistinct({ farm: farmTasks.farm }).from(farmTasks);
 	return rows.map((r) => r.farm).sort((a, b) => a.localeCompare(b));
+}
+
+export async function getRequesters(): Promise<string[]> {
+	const rows = await db.selectDistinct({ name: farmTasks.senderName }).from(farmTasks);
+	return rows.flatMap((r) => (r.name ? [r.name] : [])).sort((a, b) => a.localeCompare(b));
 }
 
 export async function getRemarkHistory(taskIds: string[]): Promise<FarmTaskRemark[]> {
@@ -133,40 +198,31 @@ export async function getRemarkHistory(taskIds: string[]): Promise<FarmTaskRemar
 		.orderBy(asc(farmTaskRemarks.createdAt));
 }
 
-// Changes only the status, dates, MNL JO# and remarks, and keeps each remark in the history
+// FIX: never overwrite farmTasks.remarks — it holds the original requester
+// remark (or admin's initial notes). Follow-up messages live in farmTaskRemarks.
 export async function addFollowUp(
 	taskId: string,
 	data: {
 		status: string;
 		startTime: string | null;
 		endTime: string | null;
+		actlstartTime: string | null;
+		actlendTime: string | null;
 		mnlJoNo: string | null;
 		message: string;
 		authorName: string;
 	}
 ): Promise<void> {
-	const { status, startTime, endTime, mnlJoNo, message, authorName } = data;
+	const { message, authorName, ...fields } = data;
 	await db.transaction(async (tx) => {
 		await tx
 			.update(farmTasks)
-			.set({
-				status,
-				startTime,
-				endTime,
-				mnlJoNo,
-				...(message && { remarks: message }),
-				updatedAt: new Date()
-			})
+			.set({ ...fields, updatedAt: new Date() })
 			.where(eq(farmTasks.id, taskId));
 		if (message) await tx.insert(farmTaskRemarks).values({ taskId, authorName, message });
 	});
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// NEW — read-back for the poultry validator page
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** All proposals submitted by one validator, newest first. */
 export async function getProposalsBySender(senderId: string): Promise<FarmTask[]> {
 	return db
 		.select()
@@ -175,7 +231,6 @@ export async function getProposalsBySender(senderId: string): Promise<FarmTask[]
 		.orderBy(desc(farmTasks.createdAt));
 }
 
-/** The shape poultry's Table.svelte expects. Keep in sync with Proposal there. */
 export type PoultryProposal = {
 	id: string;
 	date: string;
@@ -189,6 +244,8 @@ export type PoultryProposal = {
 	mnlJoNo: string;
 	startTime: string | null;
 	endTime: string | null;
+	actlstartTime: string | null;
+	actlendTime: string | null;
 };
 
 export function toPoultryProposal(r: FarmTask): PoultryProposal {
@@ -204,6 +261,8 @@ export function toPoultryProposal(r: FarmTask): PoultryProposal {
 		joNo: r.joNo,
 		mnlJoNo: r.mnlJoNo ?? '',
 		startTime: r.startTime,
-		endTime: r.endTime
+		endTime: r.endTime,
+		actlstartTime: r.actlstartTime,
+		actlendTime: r.actlendTime
 	};
 }

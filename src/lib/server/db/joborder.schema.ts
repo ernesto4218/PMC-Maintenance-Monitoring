@@ -12,6 +12,8 @@ export const farmTasks = mysqlTable('farm_tasks', {
 	joNo: varchar('jo_no', { length: 50 }).unique('farm_tasks_jo_no_unique'),
 	startTime: date('start_time', { mode: 'string' }),
 	endTime: date('end_time', { mode: 'string' }),
+	actlstartTime: date('actual_start_time', { mode: 'string' }),
+	actlendTime: date('actual_end_time', { mode: 'string' }),
 	status: varchar('status', { length: 30 }).notNull().default('Pending'),
 	notes: text('notes'),
 	// Filled only for tasks that came from a validator proposal

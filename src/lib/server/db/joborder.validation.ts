@@ -13,6 +13,8 @@ export const jobOrderSchema = z.object({
 	joNo: optionalNumber,
 	startTime: optionalDate,
 	endTime: optionalDate,
-	status: z.enum(['Pending', 'Complete']).default('Pending'),
+	actlstartTime: optionalDate,
+	actlendTime: optionalDate,
+	status: z.enum(['Pending', 'In Progress', 'Complete']).default('Pending'),
 	notes: z.string().optional()
 });
