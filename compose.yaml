@@ -2,32 +2,53 @@ services:
   app:
     build: .
     restart: always
+
     environment:
-      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@db:3306/maintenance?allowPublicKeyRetrieval=true
+      DATABASE_URL: 'mysql://root:${MYSQL_ROOT_PASSWORD}@db:3306/maintenance?allowPublicKeyRetrieval=true'
+
       POULTRY_API_KEY: ${POULTRY_API_KEY}
       POULTRY_URL: ${POULTRY_URL}
-      ORIGIN: https://maintenance.putingmanokcorp.com
+
+      ORIGIN: ${ORIGIN}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+
       UPLOAD_DIR: /app/uploads
+
     volumes:
       - uploads:/app/uploads
+
     depends_on:
       db:
         condition: service_healthy
 
+    networks:
+      - default
+
   db:
     image: mysql:8
     restart: always
+
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: maintenance
+
     volumes:
       - mysqldata:/var/lib/mysql
+
     healthcheck:
-      test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost', '-p${MYSQL_ROOT_PASSWORD}']
+      test:
+        - CMD
+        - mysqladmin
+        - ping
+        - -h
+        - localhost
+        - -p${MYSQL_ROOT_PASSWORD}
       interval: 5s
       timeout: 5s
       retries: 20
+      start_period: 30s
+
     networks:
       - default
       - dokploy-network
